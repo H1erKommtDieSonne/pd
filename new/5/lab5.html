@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Лабораторная 5</title>
+
+<!-- Вершинный шейдер: умножает каждую вершину на матрицу и передаёт цвет дальше -->
+<script id="shader-vs" type="x-shader/x-vertex">
+    attribute vec3 aVertexPosition;
+    attribute vec3 aVertexColor;
+    uniform mat4 uMatrix;
+    varying vec3 vColor;
+
+    void main(void) {
+        gl_Position = uMatrix * vec4(aVertexPosition, 1.0);
+        vColor = aVertexColor;
+    }
+</script>
+
+<!-- Фрагментный шейдер: красит пиксель в цвет вершины -->
+<script id="shader-fs" type="x-shader/x-fragment">
+    precision mediump float;
+    varying vec3 vColor;
+
+    void main(void) {
+        gl_FragColor = vec4(vColor, 1.0);
+    }
+</script>
+
+<script type="text/javascript">
+
+    var gl;
+    var shaderProgram;
+
+    // ---------- Матрицы (вместо библиотеки glMatrix) ----------
+    // Матрица 4x4 хранится как массив из 16 чисел ПО СТРОКАМ, как пишем на бумаге.
+
+    function multiply(a, b) {
+        // обычное умножение матриц: строка на столбец
+        var result = [];
+        for (var i = 0; i < 4; i++) {
+            for (var j = 0; j < 4; j++) {
+                var sum = 0;
+                for (var k = 0; k < 4; k++) {
+                    sum += a[i * 4 + k] * b[k * 4 + j];
+                }
+                result.push(sum);
+            }
+        }
+        return result;
+    }
+
+    function transpose(m) {
+        // WebGL ждёт матрицу ПО СТОЛБЦАМ, поэтому перед отправкой транспонируем
+        var result = [];
+        for (var i = 0; i < 4; i++) {
+            for (var j = 0; j < 4; j++) {
+                result.push(m[j * 4 + i]);
+            }
+        }
+        return result;
+    }
+
+    function translate(x, y, z) {
+        return [
+            1, 0, 0, x,
+            0, 1, 0, y,
+            0, 0, 1, z,
+            0, 0, 0, 1
+        ];
+    }
+
+    function rotateX(a) {
+        var c = Math.cos(a), s = Math.sin(a);
+        return [
+            1, 0,  0, 0,
+            0, c, -s, 0,
+            0, s,  c, 0,
+            0, 0,  0, 1
+        ];
+    }
+
+    function rotateY(a) {
+        var c = Math.cos(a), s = Math.sin(a);
+        return [
+             c, 0, s, 0,
+             0, 1, 0, 0,
+            -s, 0, c, 0,
+             0, 0, 0, 1
+        ];
+    }
+
+    // Ортогональная проекция: x и y просто уменьшаем в k раз, чтобы сцена влезла в экран (-1..1).
+    // Перспективы нет: дальние точки не становятся меньше, z на картинку не влияет.
+    // z оставляем только для буфера глубины (чтобы ближняя грань закрывала дальнюю),
+    // знак минус — чтобы точки с большим z считались ближе к нам.
+    function ortho(k) {
+        return [
+            k, 0,  0, 0,
+            0, k,  0, 0,
+            0, 0, -k, 0,
+            0, 0,  0, 1
+        ];
+    }
+
+
+    // ---------- Запуск WebGL и шейдеров (как в примере) ----------
+    function initGL(canvas) {
+        gl = canvas.getContext("webgl");
+        if (!gl) {
+            alert("WebGL не поддерживается");
+        }
+    }
+
+    function getShader(id) {
+        var script = document.getElementById(id);
+        var shader;
+        if (script.type == "x-shader/x-fragment") {
+            shader = gl.createShader(gl.FRAGMENT_SHADER);
+        } else {
+            shader = gl.createShader(gl.VERTEX_SHADER);
+        }
+        gl.shaderSource(shader, script.textContent);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+            alert(gl.getShaderInfoLog(shader));
+        }
+        return shader;
+    }
+
+    function initShaders() {
+        shaderProgram = gl.createProgram();
+        gl.attachShader(shaderProgram, getShader("shader-vs"));
+        gl.attachShader(shaderProgram, getShader("shader-fs"));
+        gl.linkProgram(shaderProgram);
+        gl.useProgram(shaderProgram);
+
+        shaderProgram.positionAttr = gl.getAttribLocation(shaderProgram, "aVertexPosition");
+        gl.enableVertexAttribArray(shaderProgram.positionAttr);
+        shaderProgram.colorAttr = gl.getAttribLocation(shaderProgram, "aVertexColor");
+        gl.enableVertexAttribArray(shaderProgram.colorAttr);
+        shaderProgram.matrixUniform = gl.getUniformLocation(shaderProgram, "uMatrix");
+    }
+
+
+    // ---------- Фигуры ----------
+    // Каждая грань разбита на треугольники, у каждой вершины 3 числа: x, y, z.
+
+    var pyramidVertices = [
+        // основание (треугольник, который был в примере, положили на пол)
+        -1, -1,  1,    1, -1,  1,    0, -1, -1,
+        // три боковые грани, у всех общая верхняя вершина (0, 1, 0)
+        -1, -1,  1,    1, -1,  1,    0,  1,  0,
+         1, -1,  1,    0, -1, -1,    0,  1,  0,
+         0, -1, -1,   -1, -1,  1,    0,  1,  0
+    ];
+
+    var cubeVertices = [
+        // передняя грань (z = 1): квадрат = 2 треугольника
+        -1, -1,  1,   1, -1,  1,   1,  1,  1,
+        -1, -1,  1,   1,  1,  1,  -1,  1,  1,
+        // задняя (z = -1)
+        -1, -1, -1,  -1,  1, -1,   1,  1, -1,
+        -1, -1, -1,   1,  1, -1,   1, -1, -1,
+        // верхняя (y = 1)
+        -1,  1, -1,  -1,  1,  1,   1,  1,  1,
+        -1,  1, -1,   1,  1,  1,   1,  1, -1,
+        // нижняя (y = -1)
+        -1, -1, -1,   1, -1, -1,   1, -1,  1,
+        -1, -1, -1,   1, -1,  1,  -1, -1,  1,
+        // правая (x = 1)
+         1, -1, -1,   1,  1, -1,   1,  1,  1,
+         1, -1, -1,   1,  1,  1,   1, -1,  1,
+        // левая (x = -1)
+        -1, -1, -1,  -1, -1,  1,  -1,  1,  1,
+        -1, -1, -1,  -1,  1,  1,  -1,  1, -1
+    ];
+
+    // Цвета граней (r, g, b от 0 до 1). Разные цвета — чтобы было видно объём.
+    var red    = [1.0, 0.2, 0.2];
+    var green  = [0.2, 0.8, 0.2];
+    var blue   = [0.2, 0.4, 1.0];
+    var yellow = [1.0, 0.9, 0.2];
+    var purple = [0.7, 0.3, 0.9];
+    var cyan   = [0.2, 0.9, 0.9];
+
+    // Повторяем цвет для каждой вершины грани
+    function faceColors(colors, verticesPerFace) {
+        var result = [];
+        for (var f = 0; f < colors.length; f++) {
+            for (var v = 0; v < verticesPerFace; v++) {
+                result.push(colors[f][0], colors[f][1], colors[f][2]);
+            }
+        }
+        return result;
+    }
+
+    var pyramidColors = faceColors([red, green, blue, yellow], 3);                 // 4 грани по 3 вершины
+    var cubeColors = faceColors([red, green, blue, yellow, purple, cyan], 6);      // 6 граней по 6 вершин
+
+    var pyramidPosBuffer, pyramidColorBuffer, cubePosBuffer, cubeColorBuffer;
+
+    function makeBuffer(data) {
+        var buffer = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+        return buffer;
+    }
+
+    function initBuffers() {
+        pyramidPosBuffer = makeBuffer(pyramidVertices);
+        pyramidColorBuffer = makeBuffer(pyramidColors);
+        cubePosBuffer = makeBuffer(cubeVertices);
+        cubeColorBuffer = makeBuffer(cubeColors);
+    }
+
+
+    // ---------- Рисование ----------
+    function drawFigure(posBuffer, colorBuffer, vertexCount, matrix) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, posBuffer);
+        gl.vertexAttribPointer(shaderProgram.positionAttr, 3, gl.FLOAT, false, 0, 0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, colorBuffer);
+        gl.vertexAttribPointer(shaderProgram.colorAttr, 3, gl.FLOAT, false, 0, 0);
+        gl.uniformMatrix4fv(shaderProgram.matrixUniform, false, new Float32Array(transpose(matrix)));
+        gl.drawArrays(gl.TRIANGLES, 0, vertexCount);
+    }
+
+    var angle = 0;   // текущий угол поворота
+
+    function drawScene() {
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+        // Матрица = проекция * перенос * наклон * вращение.
+        // Применяется справа налево: сначала крутим фигуру вокруг Y,
+        // потом наклоняем вокруг X (чтобы был виден верх), потом сдвигаем, потом проецируем.
+        var spin = multiply(rotateX(0.5), rotateY(angle));
+
+        var pyramidMatrix = multiply(ortho(0.25), multiply(translate(-1.8, 0, 0), spin));
+        drawFigure(pyramidPosBuffer, pyramidColorBuffer, 12, pyramidMatrix);   // 4 треугольника = 12 вершин
+
+        var cubeMatrix = multiply(ortho(0.25), multiply(translate(1.8, 0, 0), spin));
+        drawFigure(cubePosBuffer, cubeColorBuffer, 36, cubeMatrix);            // 12 треугольников = 36 вершин
+    }
+
+    // Движение: каждые 20 мс немного увеличиваем угол и перерисовываем сцену
+    function tick() {
+        angle += 0.02;
+        drawScene();
+    }
+
+    function webGLStart() {
+        var canvas = document.getElementById("canvas");
+        initGL(canvas);
+        initShaders();
+        initBuffers();
+
+        gl.clearColor(0.0, 0.0, 0.0, 1.0);
+        gl.enable(gl.DEPTH_TEST);   // ближние грани закрывают дальние
+
+        setInterval(tick, 20);
+    }
+
+</script>
+</head>
+
+<body onload="webGLStart();">
+    <canvas id="canvas" width="600" height="600"></canvas>
+</body>
+</html>
