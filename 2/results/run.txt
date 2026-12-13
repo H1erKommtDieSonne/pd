@@ -1,0 +1,10 @@
+Format: NETCDF3_CLASSIC
+lat ('lat',) (181,) {}
+lon ('lon',) (361,) {}
+level ('level',) (11,) {}
+data ('level', 'lon', 'lat') (11, 361, 181) {}
+Indices: level=0, lon=slice(40, 51, None), lat=slice(125, 146, None)
+Actual bounds: lon=40.0..50.0, lat=35.0..55.0
+Read 231 / 718751 field values (0.0321%)
+Window payload: 1848 bytes; range: -50963.601..-36953.821
+Saved: D:\studydir\poida\2\results\map_igrf11.png

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Лабораторная № 5 · WebGL</title>
+    <style>
+        body {
+            margin: 0;
+            background: #f3f5f8;
+            color: #17243b;
+            font: 1rem/1.5 system-ui, sans-serif;
+        }
+        main { width: min(760px, calc(100% - 32px)); margin: 32px auto; }
+        h1 { margin: 0 0 16px; font-size: clamp(1.4rem, 4vw, 2rem); }
+        figure { margin: 0; }
+        canvas { display: block; width: 100%; height: auto; border-radius: 12px; background: #0f1726; }
+        figcaption { display: grid; grid-template-columns: 1fr 1fr; text-align: center; padding: 8px 0; }
+        .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+        button {
+            padding: 8px 14px;
+            border: 1px solid #aeb8c9;
+            border-radius: 6px;
+            background: #fff;
+            color: inherit;
+            font: inherit;
+            cursor: pointer;
+        }
+        #toggle-animation { min-width: 120px; }
+        button:focus-visible { outline: 2px solid #2876df; outline-offset: 2px; }
+        button:disabled { opacity: .6; cursor: default; }
+        #status { color: #a32626; }
+        #status:empty { display: none; }
+    </style>
+</head>
+<body>
+<main>
+    <h1>Ортогональная проекция в WebGL</h1>
+    <figure>
+        <canvas id="scene" width="900" height="540" aria-label="Вращающиеся куб и треугольная пирамида">
+            Ваш браузер не поддерживает canvas.
+        </canvas>
+        <figcaption><span>Куб</span><span>Треугольная пирамида</span></figcaption>
+    </figure>
+    <div class="controls">
+        <button id="toggle-animation" type="button" disabled>Продолжить</button>
+        <button id="reset-view" type="button" disabled>Начальный вид</button>
+    </div>
+    <p id="status" role="alert"></p>
+</main>
+
+<script id="vertex-shader" type="x-shader/x-vertex">
+    attribute vec3 aPosition;
+    attribute vec3 aColor;
+    uniform mat4 uModel;
+    uniform mat4 uProjection;
+    varying vec3 vColor;
+
+    void main() {
+        gl_Position = uProjection * uModel * vec4(aPosition, 1.0);
+        vColor = aColor;
+    }
+</script>
+<script id="fragment-shader" type="x-shader/x-fragment">
+    precision mediump float;
+    varying vec3 vColor;
+
+    void main() {
+        gl_FragColor = vec4(vColor, 1.0);
+    }
+</script>
+<script src="lab5.js"></script>
+</body>
+</html>

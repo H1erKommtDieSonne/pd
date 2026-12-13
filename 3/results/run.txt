@@ -1,0 +1,4 @@
+dilation: different pixels = 0
+First mismatches (row, col): []
+erosion: different pixels = 0
+First mismatches (row, col): []

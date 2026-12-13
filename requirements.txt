@@ -1,0 +1,6 @@
+numpy
+Pillow
+matplotlib
+netCDF4
+cartopy
+scipy
