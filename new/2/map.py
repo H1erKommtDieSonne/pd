@@ -1,44 +1,42 @@
-# Задание 2. Карта по данным из NetCDF-файла (igrf11.nc).
-# Главное: файл НЕ читаем целиком, берём только нужный кусочек.
+
 import os
 from netCDF4 import Dataset
 import matplotlib.pyplot as plt
 import cartopy
 import cartopy.crs as ccrs
 
-# чтобы файлы искались в той же папке, где лежит скрипт
+
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
-# Контуры материков лежат в папке cartopy_data (чтобы не скачивать из интернета)
+
 cartopy.config["data_dir"] = "cartopy_data"
 
-# Какой участок хотим (в градусах) и какой уровень
-LON_MIN, LON_MAX = 40, 50     # долгота
-LAT_MIN, LAT_MAX = 35, 55     # широта
-LEVEL = 0                     # 0 = поверхность
+
+LON_MIN, LON_MAX = 40, 50
+LAT_MIN, LAT_MAX = 35, 55
+LEVEL = 0
+AFRICA_EXTENT = (-26, 58, -36, 39)
 
 
-# ---------- Шаг 1. Открываем файл и смотрим метаданные ----------
-# Dataset только открывает файл: сами данные пока не читаются
+
 ds = Dataset("igrf11.nc")
 
-print(ds)  # общее описание файла: измерения и переменные
+print(ds)
 for name in ds.variables:
     var = ds.variables[name]
-    print(name, "измерения:", var.dimensions, "размер:", var.shape)
+    print(name, "измерения", var.dimensions, "размер", var.shape)
 
-# Координаты — это маленькие одномерные массивы, их можно прочитать целиком
+
 lon = ds.variables["lon"][:]
 lat = ds.variables["lat"][:]
 level = ds.variables["level"][:]
-print("долгота:", lon[0], "...", lon[-1])
-print("широта:", lat[0], "...", lat[-1])
-print("уровни:", level)
+print("долгота", lon[0], "   ", lon[-1])
+print("широта", lat[0], "   ", lat[-1])
+print("уровни", level)
 
 
-# ---------- Шаг 2. Ищем ближайшие индексы ----------
+
 def nearest(array, value):
-    # возвращает номер элемента массива, который ближе всего к value
     best = 0
     for i in range(len(array)):
         if abs(array[i] - value) < abs(array[best] - value):
@@ -46,41 +44,60 @@ def nearest(array, value):
     return best
 
 
+def draw_map(x, y, values, title, filename, figsize, extent=None, coastline_scale="110m"):
+    projection = ccrs.PlateCarree()
+    plt.figure(figsize=figsize)
+    ax = plt.axes(projection=projection)
+
+    # После транспонирования строки соответствуют широтам, столбцы — долготам.
+    # Cartopy переносит долготы из диапазона 0–360° на карту с центром в 0°.
+    picture = ax.pcolormesh(
+        x, y, values.T, cmap="viridis", shading="nearest", transform=projection
+    )
+    ax.coastlines(resolution=coastline_scale)
+    grid = ax.gridlines(draw_labels=True)
+    grid.top_labels = False
+    grid.right_labels = False
+    if extent is None:
+        ax.set_global()
+    else:
+        ax.set_extent(extent, crs=projection)
+
+    plt.colorbar(picture, label="data")
+    plt.title(title)
+    plt.savefig(filename, dpi=150)
+
+
 i1 = nearest(lon, LON_MIN)
 i2 = nearest(lon, LON_MAX)
 j1 = nearest(lat, LAT_MIN)
 j2 = nearest(lat, LAT_MAX)
 k = nearest(level, LEVEL)
-print("индексы: lon", i1, "-", i2, " lat", j1, "-", j2, " level", k)
+print("индексы lon", i1, "-", i2, " lat", j1, "-", j2, " level", k)
 
 
-# ---------- Шаг 3. Читаем только нужный кусок ----------
-# У переменной data порядок измерений (level, lon, lat).
-# Срез [k, i1:i2+1, j1:j2+1] — из файла читается только это окошко.
+
+# У переменной data порядок измерений (level, lon, lat)
+# Срез [k, i1:i2+1, j1:j2+1]
 data = ds.variables["data"][k, i1:i2 + 1, j1:j2 + 1]
-total = ds.variables["data"].size   # сколько всего чисел в файле (это берётся из метаданных)
+total = ds.variables["data"].size
+world_data = ds.variables["data"][k, :, :]
 ds.close()
 
-print("прочитано значений:", data.size, "из", total)
+print("прочитано значений", data.size, "из", total)
 print("значения от", data.min(), "до", data.max())
 
 x = lon[i1:i2 + 1]
 y = lat[j1:j2 + 1]
-z = data.T   # в файле (lon, lat), а для рисования нужно (lat, lon) -> транспонируем
+title = f"IGRF11, уровень {level[k]}"
 
-
-# ---------- Шаг 4. Рисуем тепловую карту ----------
-plt.figure(figsize=(7, 9))
-ax = plt.axes(projection=ccrs.PlateCarree())   # обычная карта: x = долгота, y = широта
-
-picture = ax.pcolormesh(x, y, z, cmap="viridis", shading="nearest")
-ax.coastlines()                          # контуры материков
-grid = ax.gridlines(draw_labels=True)    # сетка с подписями широт и долгот
-grid.top_labels = False                  # подписи оставляем только снизу и слева
-grid.right_labels = False
-ax.set_extent([LON_MIN, LON_MAX, LAT_MIN, LAT_MAX])
-
-plt.colorbar(picture, label="data")
-plt.title("IGRF11, уровень " + str(level[k]))
-plt.savefig("map.png", dpi=150)
+draw_map(
+    x, y, data, title, "map.png", (7, 9),
+    extent=(LON_MIN, LON_MAX, LAT_MIN, LAT_MAX), coastline_scale="10m"
+)
+draw_map(lon, lat, world_data, f"{title} — мир", "map_world.png", (12, 6))
+draw_map(
+    lon, lat, world_data, f"{title} — Африка", "map_africa.png", (8, 8),
+    extent=AFRICA_EXTENT
+)
 plt.show()
